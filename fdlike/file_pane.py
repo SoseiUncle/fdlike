@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QDir, Qt, Signal
+from PySide6.QtCore import QDir, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QFileSystemModel,
     QHBoxLayout,
@@ -113,10 +113,15 @@ class FilePane(QWidget):
     # Internal slots
     # ------------------------------------------------------------------
     def _on_path_edited(self) -> None:
-        if self.set_root(self.path_edit.text()):
+        typed = self.path_edit.text().strip()
+        if not typed:
+            self.path_edit.setText(self.current_path())
+            return
+        target = typed if os.path.isabs(typed) else os.path.join(self.current_path(), typed)
+        if self.set_root(target):
             self.view.setFocus()
         else:
-            self.path_edit.setText(self.current_path())
+            self._show_status_message(f"見つかりません: {typed}")
 
     def _on_double_clicked(self, index) -> None:
         path = self.model.filePath(index)
@@ -143,4 +148,11 @@ class FilePane(QWidget):
             entries = []
         dirs = sum(1 for e in entries if os.path.isdir(os.path.join(path, e)))
         files = len(entries) - dirs
+        self.status_label.setStyleSheet("")
         self.status_label.setText(f"{dirs} dirs, {files} files")
+
+    def _show_status_message(self, text: str, timeout_ms: int = 3000) -> None:
+        """Show a transient, non-blocking message in the status row (no dialog)."""
+        self.status_label.setStyleSheet("color: red;")
+        self.status_label.setText(text)
+        QTimer.singleShot(timeout_ms, self._update_status)

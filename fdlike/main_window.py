@@ -89,8 +89,6 @@ class MainWindow(QMainWindow):
     def _setup_shortcuts(self) -> None:
         bindings = {
             "Tab": self.switch_pane,
-            "Return": self.enter_or_open,
-            "Enter": self.enter_or_open,
             "Backspace": self.go_up,
             "F2": self.rename_selected,
             "F3": self.view_selected,
@@ -110,6 +108,16 @@ class MainWindow(QMainWindow):
             shortcut.setContext(Qt.ApplicationShortcut)
             shortcut.activated.connect(slot)
 
+        # Return/Enter are bound per-tree-view (WidgetShortcut) rather than
+        # application-wide: an application-wide shortcut would steal the key
+        # press away from the path bar's own QLineEdit before its
+        # returnPressed signal could ever fire.
+        for pane in (self.left_pane, self.right_pane):
+            for key in ("Return", "Enter"):
+                shortcut = QShortcut(key, pane.view)
+                shortcut.setContext(Qt.WidgetShortcut)
+                shortcut.activated.connect(pane.enter_selected)
+
     # ------------------------------------------------------------------
     # Navigation
     # ------------------------------------------------------------------
@@ -117,9 +125,6 @@ class MainWindow(QMainWindow):
         target = self._other_pane()
         self._active_pane = target
         target.view.setFocus()
-
-    def enter_or_open(self) -> None:
-        self._active_pane.enter_selected()
 
     def go_up(self) -> None:
         self._active_pane.go_up()
