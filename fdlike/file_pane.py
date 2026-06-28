@@ -66,15 +66,21 @@ class FilePane(QWidget):
     # ------------------------------------------------------------------
     # Navigation
     # ------------------------------------------------------------------
-    def set_root(self, path: str) -> None:
+    def set_root(self, path: str) -> bool:
         path = os.path.abspath(path)
         if not os.path.isdir(path):
-            return
+            return False
         index = self.model.setRootPath(path)
         self.view.setRootIndex(index)
         self.path_edit.setText(path)
         self.path_changed.emit(path)
         self._update_status()
+        return True
+
+    def focus_path_edit(self) -> None:
+        """Jump straight into the path bar so a directory can be typed in."""
+        self.path_edit.setFocus()
+        self.path_edit.selectAll()
 
     def current_path(self) -> str:
         return self.model.filePath(self.view.rootIndex())
@@ -107,7 +113,10 @@ class FilePane(QWidget):
     # Internal slots
     # ------------------------------------------------------------------
     def _on_path_edited(self) -> None:
-        self.set_root(self.path_edit.text())
+        if self.set_root(self.path_edit.text()):
+            self.view.setFocus()
+        else:
+            self.path_edit.setText(self.current_path())
 
     def _on_double_clicked(self, index) -> None:
         path = self.model.filePath(index)

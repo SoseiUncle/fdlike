@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QDesktopServices, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -56,8 +56,9 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self._active_pane = self.left_pane
-        self.left_pane.view.installEventFilter(self)
-        self.right_pane.view.installEventFilter(self)
+        for pane in (self.left_pane, self.right_pane):
+            pane.view.installEventFilter(self)
+            pane.path_edit.installEventFilter(self)
 
         self._build_status_bar()
         self._setup_shortcuts()
@@ -67,9 +68,9 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def eventFilter(self, obj, event):
         if event.type() == event.Type.FocusIn:
-            if obj is self.left_pane.view:
+            if obj in (self.left_pane.view, self.left_pane.path_edit):
                 self._active_pane = self.left_pane
-            elif obj is self.right_pane.view:
+            elif obj in (self.right_pane.view, self.right_pane.path_edit):
                 self._active_pane = self.right_pane
         return super().eventFilter(obj, event)
 
@@ -82,7 +83,7 @@ class MainWindow(QMainWindow):
     def _build_status_bar(self) -> None:
         bar = self.statusBar()
         text = "  ".join(f"{key}:{label}" for key, label in FUNCTION_KEY_LABELS)
-        text += "   Tab:Switch pane   Backspace:Up   Enter:Open"
+        text += "   Tab:Switch pane   Ctrl+L:Go to path   Backspace:Up   Enter:Open"
         bar.addWidget(QLabel(text))
 
     def _setup_shortcuts(self) -> None:
@@ -102,6 +103,7 @@ class MainWindow(QMainWindow):
             "F10": self.close,
             "Ctrl+R": self.refresh_panes,
             "Ctrl+Q": self.close,
+            "Ctrl+L": self.focus_active_path,
         }
         for key, slot in bindings.items():
             shortcut = QShortcut(key, self)
@@ -126,8 +128,15 @@ class MainWindow(QMainWindow):
         self.left_pane.refresh()
         self.right_pane.refresh()
 
+    def focus_active_path(self) -> None:
+        self._active_pane.focus_path_edit()
+
     def _open_with_default_app(self, path: str) -> None:
-        QDesktopServices.openUrl(f"file://{path}")
+        # Building a file:// URL by string concatenation breaks on Windows
+        # backslash separators (and thus on any path containing them,
+        # regardless of spaces or non-ASCII characters); QUrl.fromLocalFile
+        # converts separators and percent-encodes the path correctly.
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     # ------------------------------------------------------------------
     # File operations

@@ -10,10 +10,16 @@ from PySide6.QtWidgets import (
 )
 
 
+# Tried in order when opening a text file; covers UTF-8 (with/without BOM)
+# and Shift-JIS, the common encoding for legacy Japanese text files on Windows.
+CANDIDATE_ENCODINGS = ("utf-8-sig", "cp932")
+
+
 class TextDialog(QDialog):
     def __init__(self, path: str, read_only: bool, parent=None) -> None:
         super().__init__(parent)
         self.path = path
+        self.encoding = "utf-8"
         self.setWindowTitle(f"{'View' if read_only else 'Edit'} - {path}")
         self.resize(800, 600)
 
@@ -21,8 +27,7 @@ class TextDialog(QDialog):
         self.editor.setReadOnly(read_only)
 
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                self.editor.setPlainText(fh.read())
+            self.editor.setPlainText(self._read_text(path))
         except OSError as exc:
             QMessageBox.critical(self, "Error", f"Failed to open file:\n{exc}")
             self.editor.setPlainText("")
@@ -37,9 +42,22 @@ class TextDialog(QDialog):
             save_button.setShortcut("Ctrl+S")
             layout.addWidget(save_button)
 
+    def _read_text(self, path: str) -> str:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        for encoding in CANDIDATE_ENCODINGS:
+            try:
+                text = raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            self.encoding = encoding
+            return text
+        self.encoding = "utf-8"
+        return raw.decode("utf-8", errors="replace")
+
     def save(self) -> None:
         try:
-            with open(self.path, "w", encoding="utf-8") as fh:
+            with open(self.path, "w", encoding=self.encoding) as fh:
                 fh.write(self.editor.toPlainText())
         except OSError as exc:
             QMessageBox.critical(self, "Error", f"Failed to save file:\n{exc}")
